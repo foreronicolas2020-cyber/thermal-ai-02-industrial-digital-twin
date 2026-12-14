@@ -58,3 +58,33 @@ for x in [features,{**features,'U_ewm_slope24':1000},{**features,'Rf_ewm_lag72':
     for scheduled in (True,False):
         fixtures['forecast'].append({'input':x,'scheduled':scheduled,'expected':forecast(x,scheduled)})
 (OUT/'parity.json').write_text(json.dumps(jsonable_encoder(fixtures),allow_nan=False))
+
+# RC5 historian and provenance fixtures
+import hashlib, subprocess
+from app.history import history_features
+from app.engine import anomaly
+fixtures['history']=[]
+for file in ['history.csv','history_maintenance.csv']:
+    path=ROOT/'examples'/file
+    shutil.copy2(path,OUT/file)
+    rows=pd.read_csv(path).to_dict('records')
+    for count in [50,73,len(rows)]:
+        part=rows[:count]; d=history_features(part); last=d.iloc[-1]
+        result=assess_history(part,False)
+        fixtures['history'].append({'rows':part,'expected':{k:result[k] for k in ['age_h','sensor','U_ewm','U_nominal_95_interval','forecast']},'features':last[FEATURES].astype(float).to_dict() if count>=73 else None})
+# Test cleaning reset with a complete second cycle.
+rows=pd.read_csv(ROOT/'examples/history_maintenance.csv').to_dict('records')
+rows[80]['cleaning_event']=True
+d=history_features(rows)
+result=assess_history(rows,False)
+fixtures['history'].append({'rows':rows,'expected':{k:result[k] for k in ['age_h','sensor','U_ewm','U_nominal_95_interval','forecast']},'features':d.iloc[-1][FEATURES].astype(float).to_dict()})
+(OUT/'parity.json').write_text(json.dumps(jsonable_encoder(fixtures),allow_nan=False))
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+try:
+    revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
+except (OSError,subprocess.CalledProcessError):
+    revision='unavailable'
+manifest={'version':'1.0.0-rc5-development','revision':revision,'asset':'HX-001 nominal synthetic water-water exchanger','model_sha256':sha(OUT/'portable-model.js'),'schema_sha256':sha(ROOT/'models/schema.json'),'assurance_sha256':sha(ROOT/'models/assurance.json'),'historian_sha256':sha(ROOT/'data/thermal_ai_02_historian.csv')}
+(OUT/'provenance.js').write_text('window.THERMAL_PROVENANCE = '+json.dumps(manifest)+';\n',encoding='utf-8')
+(OUT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
