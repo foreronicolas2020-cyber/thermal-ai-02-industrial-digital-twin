@@ -10,6 +10,9 @@ python -m venv .venv
 Activate `.venv\Scripts\activate` (Windows CMD) or `source .venv/bin/activate` (Linux/macOS), then:
 ```sh
 python -m pip install -r requirements.txt
+python scripts/rebuild_assets.py
+python scripts/train.py data
+python scripts/train_no_clean.py
 python -m pytest -q
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
@@ -24,7 +27,7 @@ Open http://127.0.0.1:8000/ (dashboard), /docs (Swagger), /ready (model readines
 - `POST /v1/integrated-maintenance`: history rows plus optional `energy_usd_kWh`, `maintenance_usd`, `minimum_U`. Compares a single cleaning at daily candidate times or deferral over a common 14-day horizon, using the conservative lower bound of the no-cleaning hybrid forecast and a physical post-cleaning model. Uses 90% removal, 8 h outage, current operating conditions and assumed maximum kinetic rate. Rejects a recommendation on current quality warnings, alarms, OOD, clipped predictions, unavailable forecasts or absence of feasible candidate. `nominal` is an independent steady-cycle reference, not an instruction. Human approval required. Does not optimize personnel, production, variable tariffs, or multiple cleanings.
 
 ## Reproduction of models and audit
-From root, run in this order (the original model bundle is included; never load untrusted joblib):
+From root, run in this order (rebuild assets first; never load untrusted joblib):
 ```sh
 python scripts/train.py data
 python scripts/train_no_clean.py
@@ -41,9 +44,27 @@ Train and validation are chronological. Fixed Ridge alpha=100 for the three adde
 docker build -t thermal-ai-02:rc3 .
 docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8000:8000 thermal-ai-02:rc3
 ```
-The container is configured for nonroot operation, health check, runtime-only dependencies and bounded concurrency. Docker is not installed in the audit environment; this image has not been built or run there. CI has separate Python/browser, Docker and dependency-vulnerability jobs. Browser script: install playwright and Chromium, start uvicorn on port 8000, then `python scripts/browser_smoke.py`. Set `CHROMIUM_PATH` only if using a locally installed Chromium. The audit browser could not navigate to the local server due to an administrator policy. CI has not run remotely; no matching accessible GitHub repo was found. There is no verified public demo URL.
+The container is configured for nonroot operation, health check, runtime-only dependencies and bounded concurrency. Docker build and runtime smoke checks passed in remote CI at commit 1c03852. CI has separate Python/browser, Docker and dependency-vulnerability jobs. Browser script: install playwright and Chromium, start uvicorn on port 8000, then `python scripts/browser_smoke.py`. Set `CHROMIUM_PATH` only if using a locally installed Chromium. The audit browser could not navigate to the local server due to an administrator policy. Remote CI passed at commit 1c03852 (64 Python tests, browser smoke test, Docker and dependency audit). The separate static demo deployment remains blocked until GitHub Pages is enabled.
 
 ## Public deployment prerequisites
-Choose license and repo visibility before publishing; no new license was assumed. Run the CI jobs and resolve findings, perform browser interactions and an independent security review, then deploy the same Docker image to a managed HTTPS container host. Configure authentication and authorization, reverse-proxy rate limiting/request timeouts, monitoring, model provenance, dependency/image scanning and a privacy policy before accepting any customer data. For a public research demo use only synthetic data and enforce resource limits. This prototype has no authentication, persistence or multi-tenant isolation. Basic security middleware bounds write bodies to 2 MB, enforces JSON and same-origin browser writes, sets headers, and sanitizes validation errors; it is not a full production security system. No dependency vulnerability scan was actually completed locally.
-## GitHub import status
-The repository is undergoing an incomplete archive import. The original local RC3 results are not GitHub Actions results. Until the trained model bundle, original data, all demo fixtures and dashboard assets are present and the remote checks succeed, the repository is not a complete runnable release.
+Choose license and repo visibility before publishing; no new license was assumed. Run the CI jobs and resolve findings, perform browser interactions and an independent security review, then deploy the same Docker image to a managed HTTPS container host. Configure authentication and authorization, reverse-proxy rate limiting/request timeouts, monitoring, model provenance, dependency/image scanning and a privacy policy before accepting any customer data. For a public research demo use only synthetic data and enforce resource limits. This prototype has no authentication, persistence or multi-tenant isolation. Basic security middleware bounds write bodies to 2 MB, enforces JSON and same-origin browser writes, sets headers, and sanitizes validation errors; it is not a full production security system. Remote pip-audit reported no known vulnerabilities at commit 1c03852; this is not a comprehensive security review.
+
+## RC4 browser engineering toolkit (development)
+The static site runs the nominal six StandardScaler/Ridge pipelines using exported coefficients, with the original physical projection and OOD screening. Supply all 46 causal features. Editing sensor fields alone does not create a valid ML history. The integrated maintenance examples remain precomputed. The independent design calculator supports configurable countercurrent thermal calculations and equivalent circular-pipe Darcy-Weisbach losses; it is not a shell-side rating or pump-selection tool. ML is restricted to the nominal 80 m² reference asset. Changed form results are invalidated until recalculated.
+
+Build after the local reconstruction commands:
+```sh
+python scripts/build_public_demo.py
+python -m http.server 8080 --bind 127.0.0.1 --directory public-demo
+```
+Open http://127.0.0.1:8080/. In another terminal install Playwright and run:
+```sh
+python -m pip install playwright
+python -m playwright install chromium firefox webkit
+python scripts/public_demo_smoke.py
+python scripts/rc4_browser_audit.py
+```
+The RC4 workflow is configured for numerical parity, three browsers, three viewport widths, and downloadable synthetic assets. Its latest results must be checked before release: [Actions](https://github.com/foreronicolas2020-cyber/thermal-ai-02-industrial-digital-twin/actions). Historical approved RC3 run: [49395012536](https://github.com/foreronicolas2020-cyber/thermal-ai-02-industrial-digital-twin/actions/runs/49395012536). Public Pages deployment requires the repository administrator to enable Settings > Pages > GitHub Actions. No live URL is certified. The current source remains RC3 backend with RC4 demo development; no final version tag is implied.
+
+## Industrial validation and licensing
+All current evidence is synthetic. See [industrial validation protocol](docs/INDUSTRIAL_VALIDATION.md) and [commercial and licensing proposal](docs/COMMERCIAL_STRATEGY.md). No new license grant is implied by these documents.
