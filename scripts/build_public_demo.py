@@ -30,3 +30,31 @@ assert cases[3]['decision']['recommended_days']==5
 (OUT/'scenarios.js').write_text('window.THERMAL_SCENARIOS = '+json.dumps(jsonable_encoder(cases),ensure_ascii=True,allow_nan=False)+';\n',encoding='utf-8')
 (OUT/'.nojekyll').touch()
 print('Static demo built from four actual backend scenarios.')
+
+# Export the fitted pipelines without executable pickle content.
+from app.engine import bundle, FEATURES, HORIZONS, sensor, optimize
+from app.assurance import calibration
+b=bundle()
+portable={'features':FEATURES,'assurance':calibration(),'pipelines':{}}
+for key,mode in [('forecast','hybrid_nominal_schedule'),('no_clean','hybrid_no_cleaning')]:
+    portable['pipelines'][mode]={}
+    for h in HORIZONS:
+        scaler,ridge=b[key][h].steps[0][1],b[key][h].steps[1][1]
+        portable['pipelines'][mode][h]={'mean':scaler.mean_.tolist(),'scale':scaler.scale_.tolist(),'coef':ridge.coef_.tolist(),'intercept':float(ridge.intercept_)}
+portable['example']=example['features']
+(OUT/'portable-model.js').write_text('window.THERMAL_MODEL = '+json.dumps(portable,allow_nan=False)+';\n',encoding='utf-8')
+# Independent language-port parity fixtures; invalid rows included.
+from app.engine import duty
+fixtures={'sensor':[],'economics':[],'forecast':[]}
+for mh,mc in [(8,10),(10,8),(8,8),(2,25)]:
+    for u in [370,500,650]:
+        q=duty(1/u-1/650,mh,mc)*1000
+        args=[mh,mc,90,25,90-q/(mh*4180),25+q/(mc*4180)]
+        fixtures['sensor'].append({'input':dict(zip(['mh','mc','hi','ci','ho','co'],args)),'expected':sensor(*args)})
+for args in [(.06,3000,.0008,450),(.1,5000,.001,420),(.06,3000,.0008,650)]:
+    fixtures['economics'].append({'input':dict(zip(['price','cost','k','limit'],args)),'expected':optimize(*args)})
+features=example['features']
+for x in [features,{**features,'U_ewm_slope24':1000},{**features,'Rf_ewm_lag72':features['Rf_ewm']}]:
+    for scheduled in (True,False):
+        fixtures['forecast'].append({'input':x,'scheduled':scheduled,'expected':forecast(x,scheduled)})
+(OUT/'parity.json').write_text(json.dumps(jsonable_encoder(fixtures),allow_nan=False))
