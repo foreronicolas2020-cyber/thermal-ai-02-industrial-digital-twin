@@ -48,6 +48,35 @@ with sync_playwright() as p:
                     page.locator('#historyFile').set_input_files({'name':'bad.csv','mimeType':'text/csv','buffer':b'timestamp,wrong\\n2025-01-01,1'})
                     page.locator('#historyForm button[type=submit], #historyForm button:not([type])').click()
                     expect(page.locator('#historyError')).not_to_be_empty()
+                    # RC6 inverse-design roundtrip and thermodynamic rejection.
+                    inv=page.evaluate("()=>ThermalDecision.inverse({mh:8,mc:10,cpH:4180,cpC:4180,hi:90,ci:25,u:500,target:55})")
+                    compare(inv['Q_kW'],10*4180*30/1000)
+                    compare(inv['hot_out_C'],90-10*30/8)
+                    e=10*30/(8*65); cr=.8
+                    compare(inv['area_m2'], -math.log((1-e)/(1-e*cr))/(1-cr)*8*4180/500)
+                    assert page.evaluate("()=>{try{ThermalDecision.inverse({mh:8,mc:10,cpH:4180,cpC:4180,hi:90,ci:25,u:500,target:90});return false}catch(e){return true}}")
+                    opt=page.evaluate("()=>ThermalDecision.optimize({price:.06,cleanCost:3000,downtimeCost:100,stopHours:8,k:.0008,limit:450,minDays:7,maxDays:120,recovery:.9})")
+                    feasible=[r for r in opt['rows'] if r['feasible']]
+                    assert feasible and opt['best']['annual_cost_usd']==min(r['annual_cost_usd'] for r in feasible)
+                    def dominates(a,b):
+                        x=(a['annual_cost_usd'],a['lost_MWh'],-a['availability_pct']); y=(b['annual_cost_usd'],b['lost_MWh'],-b['availability_pct'])
+                        return all(i<=j for i,j in zip(x,y)) and any(i<j for i,j in zip(x,y))
+                    assert [r for r in feasible if not any(dominates(a,r) for a in feasible)]==opt['pareto']
+                    for row in opt['rows']:
+                        compare(row['annual_cost_usd'],row['lost_MWh']*1000*.06+row['annual_cleanings']*(3000+8*100))
+                        compare(row['availability_pct'],100*row['days']*24/(row['days']*24+8))
+                    sim=page.evaluate("()=>ThermalDecision.simulate({hours:336,k:.0008,cleanEvery:168,recovery:.9,flowChange:.8,changeHour:96,drift:0,initialRf:0})")
+                    assert len(sim['rows'])==337
+                    for row in sim['rows']:
+                        compare(row['true_U'],row['sensor_U'])
+                        compare(row['Q_kW'],row['mh']*4180*(90-row['hot_out_C'])/1000)
+                    compare(sim['rows'][168]['Rf'],.1*.0012*(1-math.exp(-.0008*168)))
+                    assert sum(r['cleaning'] for r in sim['rows'])==2
+                    for id_,label in [('inverse','Área requerida'),('pareto','Costo mínimo'),('simulator','U verdadero final')]:
+                        page.locator('#'+id_+' button').click()
+                        expect(page.locator('#'+id_+'Out')).to_contain_text(label)
+                    page.locator('#inverse input[name=target]').fill('56')
+                    expect(page.locator('#inverseOut')).to_contain_text('Recalcula')
                     # Independent analytical equal-capacity and laminar-pipe case.
                     design=page.evaluate("""()=>ThermalDesign.calculate({area:10,u:100,cpH:4000,cpC:4000,mh:.01,mc:.01,hi:80,ci:20,rhoH:1000,rhoC:1000,muH:.001,muC:.001,dH:.1,dC:.1,lH:10,lC:10,rough:0,minorH:0,minorC:0,eta:.5,price:.1,hours:1000})""")
                     compare(design['Q_kW'],40*(25/26)*60/1000)
@@ -60,7 +89,8 @@ with sync_playwright() as p:
                     expect(page.locator('#sensorOut')).to_contain_text('Recalcula')
                     with page.expect_download() as d: page.locator('#export').click()
                     report=json.loads(Path(d.value.path()).read_text())
-                    assert 'sensor' not in report and 'design' not in report and 'history' not in report
+                    assert 'sensor' not in report and 'design' not in report and 'history' not in report and 'inverse' not in report
+                    assert 'pareto' in report and 'simulator' in report
                     assert len(report['provenance']['model_sha256'])==64
                     page.locator('#reset').click()
                     page.locator('details summary').click()
