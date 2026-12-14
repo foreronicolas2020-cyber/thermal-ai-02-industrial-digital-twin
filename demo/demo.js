@@ -73,3 +73,20 @@ function rc6run(id,compute,render){
 rc6run('inverse',ThermalDecision.inverse,r=>{$('inverseOut').innerHTML=cards([['Área requerida',fmt(r.area_m2),'m²'],['Potencia',fmt(r.Q_kW),'kW'],['Salida caliente',fmt(r.hot_out_C),'°C'],['Efectividad',fmt(100*r.effectiveness),'%']])+table(['NTU','UA (W/K)'],[[fmt(r.ntu),fmt(r.UA_W_K)]])});
 rc6run('pareto',ThermalDecision.optimize,r=>{$('paretoOut').innerHTML=r.best?cards([['Costo mínimo',cash(r.best.annual_cost_usd),'USD/año'],['Intervalo',r.best.days,'días'],['Disponibilidad',fmt(r.best.availability_pct),'%'],['Alternativas Pareto',r.pareto.length,'']])+table(['Días','USD/año','MWh/año perdidos','Disponibilidad %','U final'],r.pareto.map(v=>[v.days,fmt(v.annual_cost_usd),fmt(v.lost_MWh),fmt(v.availability_pct),fmt(v.end_U)])):'<p class="warn">No hay alternativas factibles.</p>';if(r.pareto.length)rc6plot('paretoPlot',r.pareto.slice().sort((a,b)=>a.lost_MWh-b.lost_MWh),'lost_MWh',['annual_cost_usd'])});
 rc6run('simulator',ThermalDecision.simulate,r=>{const last=r.rows.at(-1);$('simulatorOut').innerHTML=cards([['U verdadero final',fmt(last.true_U),'W/m²K'],['U medido final',last.sensor_U===null?'No válido':fmt(last.sensor_U),'W/m²K'],['Alertas',r.warning_count,'registros'],['Limpiezas',r.rows.filter(v=>v.cleaning).length,'']]);rc6plot('simulatorPlot',r.rows,'hour',['true_U','sensor_U'])});
+
+const diagnosticNames={instrument_or_balance:'Inconsistencia instrumental o energética',operating_change:'Cambio de régimen de caudal',accelerated_fouling_candidate:'Posible ensuciamiento acelerado',measurement_invalid:'Medición inválida'};
+function clearDiagnostics(){delete state.diagnostics;$('diagnosticsError').textContent='';$('diagnosticsPlot').innerHTML='';invalidate('diagnostics','diagnosticsOut')}
+$('simulator').addEventListener('input',clearDiagnostics);
+$('simulator').addEventListener('submit',clearDiagnostics);
+$('diagnostics').addEventListener('input',clearDiagnostics);
+$('diagnostics').onsubmit=e=>{e.preventDefault();clearDiagnostics();try{
+ if(!state.simulator)throw Error('Calcula primero un escenario en el simulador.');
+ const options=values('diagnostics'),output=ThermalDiagnostics.assess(state.simulator.output.rows,options);
+ state.diagnostics={options,simulation_input:state.simulator.input,output};
+ $('diagnosticsOut').innerHTML=cards([['Alertas de balance',output.counts.instrument_or_balance,'registros'],['Cambios operativos',output.counts.operating_change,'registros'],['Ensuciamiento acelerado',output.counts.accelerated_fouling_candidate,'registros'],['Mediciones inválidas',output.counts.measurement_invalid,'registros']])+table(['Hipótesis de diagnóstico','Primera alerta (h)'],output.events.map(e=>[diagnosticNames[e.flag],e.first_index]))+'<p>Las alertas pueden coexistir; se requiere confirmación instrumental y operacional independiente.</p>';
+ rc6plot('diagnosticsPlot',output.results,'index',['cusum_positive','cusum_negative']);
+ }catch(e){$('diagnosticsError').textContent=e.message;$('diagnosticsOut').textContent=''}};
+$('diagnosticBenchmark').onclick=()=>{clearDiagnostics();try{
+ const output=ThermalDiagnostics.benchmark();state.diagnostics={source:'four deterministic synthetic smoke scenarios',output};
+ $('diagnosticsOut').innerHTML=table(['Escenario','Alerta esperada','Primera alerta (h)','Retardo desde inicio evaluable (h)','Alertas previas'],output.map(r=>[r.name,diagnosticNames[r.expected]||'Ninguna',r.first_index??'—',r.delay_h??'—',r.pre_event_alerts]))+'<p>Cuatro casos sintéticos deterministas; no constituyen estimaciones de sensibilidad o especificidad industrial.</p>';
+ }catch(e){$('diagnosticsError').textContent=e.message}};
