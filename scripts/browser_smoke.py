@@ -1,6 +1,8 @@
 """Run after starting uvicorn locally; requires playwright and Chromium."""
 from pathlib import Path
 import os
+import re
+from playwright.sync_api import expect
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 with sync_playwright() as p:
@@ -16,10 +18,10 @@ with sync_playwright() as p:
         assert page.locator('#historyResult tbody tr').count()==3
         assert 'hybrid_nominal_schedule' in page.locator('#historyResult').inner_text()
         page.locator('#runIntegrated').click()
-        page.wait_for_function("document.querySelector('#integratedResult').textContent.length > 0")
+        expect(page.locator('#integratedResult')).to_have_text(re.compile(r"\S"), timeout=30000)
         page.locator('#scheduled').uncheck()
         page.locator('#runForecast').click()
-        page.wait_for_function("document.querySelector('#forecastResult')?.textContent.includes('hybrid_no_cleaning')")
+        expect(page.locator('#forecastResult')).to_contain_text('hybrid_no_cleaning', timeout=30000)
         with page.expect_download() as d: page.locator('#report').click()
         assert d.value.suggested_filename.endswith('.json')
         assert not errors, errors
