@@ -12,6 +12,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
+      - run: python scripts/rebuild_assets.py
+      - run: python scripts/train.py data
+      - run: python scripts/train_no_clean.py
       - run: python -m pytest -q
       - run: node --check app/static/dashboard.js
       - run: python -m pip install playwright
@@ -26,6 +29,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python scripts/rebuild_assets.py
+      - run: python scripts/train.py data
+      - run: python scripts/train_no_clean.py
       - run: docker build -t thermal-ai-02 .
       - name: Docker smoke test
         run: |
