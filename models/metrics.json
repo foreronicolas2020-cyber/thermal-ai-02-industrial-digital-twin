@@ -1,0 +1,20 @@
+[
+  {
+    "horizon": 24,
+    "alpha": 1,
+    "validation_rmse": 0.38444902079454524,
+    "test_rmse": 0.3741088230749139
+  },
+  {
+    "horizon": 168,
+    "alpha": 1,
+    "validation_rmse": 0.37146968672565184,
+    "test_rmse": 0.3697465779632715
+  },
+  {
+    "horizon": 336,
+    "alpha": 1,
+    "validation_rmse": 0.3599670373743054,
+    "test_rmse": 0.37967656155229507
+  }
+]
