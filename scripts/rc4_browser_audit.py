@@ -33,11 +33,19 @@ with sync_playwright() as p:
                         for a,b in zip(actual,item['expected']):
                             compare(a,b,['horizon_h','physics_U','predicted_U','clipped','mode','usable_for_decision','interval_95','scenario_envelope','shift_empirical_interval','screening_envelope'])
                             compare(a['ood'],b['ood'],['flag','score','threshold','features','kinetic_estimate_h_inv'])
+                    # Independent analytical equal-capacity and laminar-pipe case.
+                    design=page.evaluate("""()=>ThermalDesign.calculate({area:10,u:100,cpH:4000,cpC:4000,mh:.01,mc:.01,hi:80,ci:20,rhoH:1000,rhoC:1000,muH:.001,muC:.001,dH:.1,dC:.1,lH:10,lC:10,rough:0,minorH:0,minorC:0,eta:.5,price:.1,hours:1000})""")
+                    compare(design['Q_kW'],40*(25/26)*60/1000)
+                    compare(design['hot']['dp_Pa'],128*.001*10*(.01/1000)/(math.pi*.1**4))
+                    compare(design['annual_pump_cost_usd'],2*design['hot']['dp_Pa']*.01/1000/.5/1000*1000*.1)
+                    expect(page.locator('#designOut')).to_contain_text('Potencia térmica')
+                    page.locator('#design input[name=area]').fill('90')
+                    expect(page.locator('#designOut')).to_contain_text('Recalcula')
                     page.locator('#sensor input[name=mh]').fill('9')
                     expect(page.locator('#sensorOut')).to_contain_text('Recalcula')
                     with page.expect_download() as d: page.locator('#export').click()
                     report=json.loads(Path(d.value.path()).read_text())
-                    assert 'sensor' not in report
+                    assert 'sensor' not in report and 'design' not in report
                     page.locator('#reset').click()
                     page.locator('details summary').click()
                     page.locator('#liveForecast button').click()
