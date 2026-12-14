@@ -77,6 +77,21 @@ with sync_playwright() as p:
                         expect(page.locator('#'+id_+'Out')).to_contain_text(label)
                     page.locator('#inverse input[name=target]').fill('56')
                     expect(page.locator('#inverseOut')).to_contain_text('Recalcula')
+                    # RC7 deterministic diagnostic benchmark, causal prefix invariance.
+                    benchmark=page.evaluate("()=>ThermalDiagnostics.benchmark()")
+                    assert len(benchmark)==4
+                    assert not any(benchmark[0]['alerts'].values()),benchmark
+                    assert all(r['detected'] for r in benchmark[1:]),benchmark
+                    assert all(r['pre_event_alerts']==0 for r in benchmark),benchmark
+                    diag=page.evaluate("""()=>{const rows=ThermalDecision.simulate({hours:336,k:.0008,cleanEvery:0,recovery:.9,flowChange:.8,changeHour:96,drift:.01,initialRf:0}).rows;return [ThermalDiagnostics.assess(rows).results.slice(0,150),ThermalDiagnostics.assess(rows.slice(0,150)).results]}""")
+                    compare(diag[0],diag[1])
+                    page.locator('#diagnostics button:not([type])').click()
+                    expect(page.locator('#diagnosticsOut')).to_contain_text('Alertas de balance')
+                    page.locator('#diagnosticBenchmark').click()
+                    expect(page.locator('#diagnosticsOut tbody tr')).to_have_count(4)
+                    page.locator('#simulator input[name=drift]').fill('.006')
+                    expect(page.locator('#diagnosticsOut')).to_contain_text('Recalcula')
+                    page.locator('#simulator button').click()
                     # Independent analytical equal-capacity and laminar-pipe case.
                     design=page.evaluate("""()=>ThermalDesign.calculate({area:10,u:100,cpH:4000,cpC:4000,mh:.01,mc:.01,hi:80,ci:20,rhoH:1000,rhoC:1000,muH:.001,muC:.001,dH:.1,dC:.1,lH:10,lC:10,rough:0,minorH:0,minorC:0,eta:.5,price:.1,hours:1000})""")
                     compare(design['Q_kW'],40*(25/26)*60/1000)
