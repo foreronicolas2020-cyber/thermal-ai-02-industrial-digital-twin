@@ -53,3 +53,23 @@ async function runHistory(load){clearHistory();const token=historyGeneration;try
 $('historyForm').onsubmit=e=>{e.preventDefault();runHistory(()=>{const file=$('historyFile').files[0];if(!file)throw Error('Selecciona un CSV.');if(file.size>2000000)throw Error('Archivo superior a 2 MB.');return file.text()})};
 $('historyExample').onclick=()=>runHistory(async()=>{const res=await fetch('history_maintenance.csv');if(!res.ok)throw Error('No se pudo cargar el ejemplo. Descárgalo y selecciónalo manualmente.');return res.text()});
 if(window.THERMAL_PROVENANCE)$('provenance').textContent='Versión '+THERMAL_PROVENANCE.version+' · commit '+THERMAL_PROVENANCE.revision.slice(0,12)+' · SHA256 modelo '+THERMAL_PROVENANCE.model_sha256.slice(0,16)+'…';
+
+function rc6plot(id,series,xKey,yKeys){
+ const svg=$(id),all=series.flatMap(r=>yKeys.map(k=>r[k])).filter(Number.isFinite);
+ if(!all.length){svg.innerHTML='';return}
+ const xmin=Math.min(...series.map(r=>r[xKey])),xmax=Math.max(...series.map(r=>r[xKey])),ymin=Math.min(...all),ymax=Math.max(...all);
+ const x=v=>65+(v-xmin)/(xmax-xmin||1)*600,y=v=>215-(v-ymin)/(ymax-ymin||1)*170;
+ let html='';
+ for(let i=0;i<=4;i++){const v=ymin+(ymax-ymin)*i/4;html+='<line x1="65" x2="665" y1="'+y(v)+'" y2="'+y(v)+'" stroke="#34445a"/><text x="58" y="'+(y(v)+4)+'" text-anchor="end" fill="#a6bacf" font-size="11">'+v.toFixed(1)+'</text>'}
+ for(let i=0;i<=4;i++){const v=xmin+(xmax-xmin)*i/4;html+='<text x="'+x(v)+'" y="235" text-anchor="middle" fill="#a6bacf" font-size="11">'+v.toFixed(1)+'</text>'}
+ yKeys.forEach((k,i)=>{const color=['#5eead4','#60a5fa'][i];let segment=[];const flush=()=>{if(segment.length)html+='<polyline points="'+segment.join(' ')+'" fill="none" stroke="'+color+'" stroke-width="2"/>';segment=[]};for(const r of series){if(Number.isFinite(r[k]))segment.push(x(r[xKey])+','+y(r[k]));else flush()}flush();html+='<text x="'+(65+i*260)+'" y="20" fill="'+color+'" font-size="12">'+esc(k)+'</text>'});
+ svg.innerHTML=html+'<text x="365" y="252" text-anchor="middle" fill="#a6bacf" font-size="11">'+esc(xKey)+'</text>';
+}
+function rc6run(id,compute,render){
+ const clear=()=>{delete state[id];$(id+'Error').textContent='';if($(id+'Plot'))$(id+'Plot').innerHTML='';invalidate(id,id+'Out')};
+ $(id).addEventListener('input',clear);
+ $(id).onsubmit=e=>{e.preventDefault();clear();try{const input=values(id),output=compute(input);render(output);state[id]={input,output};$(id+'Error').textContent=''}catch(err){$(id+'Out').textContent='';$(id+'Error').textContent=err.message}};
+}
+rc6run('inverse',ThermalDecision.inverse,r=>{$('inverseOut').innerHTML=cards([['Área requerida',fmt(r.area_m2),'m²'],['Potencia',fmt(r.Q_kW),'kW'],['Salida caliente',fmt(r.hot_out_C),'°C'],['Efectividad',fmt(100*r.effectiveness),'%']])+table(['NTU','UA (W/K)'],[[fmt(r.ntu),fmt(r.UA_W_K)]])});
+rc6run('pareto',ThermalDecision.optimize,r=>{$('paretoOut').innerHTML=r.best?cards([['Costo mínimo',cash(r.best.annual_cost_usd),'USD/año'],['Intervalo',r.best.days,'días'],['Disponibilidad',fmt(r.best.availability_pct),'%'],['Alternativas Pareto',r.pareto.length,'']])+table(['Días','USD/año','MWh/año perdidos','Disponibilidad %','U final'],r.pareto.map(v=>[v.days,fmt(v.annual_cost_usd),fmt(v.lost_MWh),fmt(v.availability_pct),fmt(v.end_U)])):'<p class="warn">No hay alternativas factibles.</p>';if(r.pareto.length)rc6plot('paretoPlot',r.pareto.slice().sort((a,b)=>a.lost_MWh-b.lost_MWh),'lost_MWh',['annual_cost_usd'])});
+rc6run('simulator',ThermalDecision.simulate,r=>{const last=r.rows.at(-1);$('simulatorOut').innerHTML=cards([['U verdadero final',fmt(last.true_U),'W/m²K'],['U medido final',last.sensor_U===null?'No válido':fmt(last.sensor_U),'W/m²K'],['Alertas',r.warning_count,'registros'],['Limpiezas',r.rows.filter(v=>v.cleaning).length,'']]);rc6plot('simulatorPlot',r.rows,'hour',['true_U','sensor_U'])});
