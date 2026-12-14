@@ -1,22 +1,49 @@
-# Thermal AI 02 — Industrial Digital Twin
+# Thermal AI 02 — Industrial Digital Twin (v1.0.0-rc3)
 
-Physics-informed AI digital twin for industrial heat exchangers, featuring hybrid machine learning, fouling prediction, virtual sensors, anomaly detection, uncertainty quantification, and predictive maintenance optimization. Built with Python, FastAPI, and MLOps practices.
+Research prototype for one nominal water-water countercurrent heat exchanger (80 m², clean U=650 W/m²K). All datasets and costs are synthetic. Not a safety system or autonomous controller. This is a release candidate, not a production-certified release.
 
-**Status:** v1.0.0-rc3 research prototype; repository import in progress. This repository is not yet a runnable deployment.
+## Run locally (Windows/Linux)
+Python 3.12 recommended. From this folder:
+```sh
+python -m venv .venv
+```
+Activate `.venv\Scripts\activate` (Windows CMD) or `source .venv/bin/activate` (Linux/macOS), then:
+```sh
+python -m pip install -r requirements.txt
+python -m pytest -q
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+Open http://127.0.0.1:8000/ (dashboard), /docs (Swagger), /ready (model readiness). To test the integrated planner, upload `examples/history_maintenance.csv` in the history panel, analyze, then click **Evaluar mantenimiento desde historial**. The illustrative example recommends reviewing cleaning in 5 days. `examples/history.csv` is a separate example where a thermal residual alert blocks a recommendation. No recommendation is an intentional safe outcome, not a service failure.
 
-## Scientific scope
-- Countercurrent water–water heat exchanger, effectiveness–NTU model and energy reconciliation.
-- Causal temporal features and hybrid residual learning for 24, 168 and 336 hours.
-- Out-of-distribution screening, empirical prediction intervals and conservative scenario envelopes.
-- Advisory maintenance planning, subject to human review.
+## REST API
+- `GET /health`, `/ready`, `/v1/schema`, `/v1/assurance`
+- `POST /v1/soft-sensor`, `/v1/forecast`, `/v1/anomaly`, `/v1/history`, `/v1/maintenance`, `/v1/integrated-maintenance`
+- History: `{ "rows": [...], "scheduled_cleaning": false }` (each row: timestamp, six measurements, boolean cleaning_event). First row marks a known cleaning event. Ordered hourly observations, max 2160, 73 observations since latest cleaning before forecasting. Supply UTC or consistent hourly timestamps. The initial demo is an example, not live telemetry.
+- Forecast: exactly 46 named features (use `/v1/schema`). `scheduled_cleaning=true` explicitly selects nominal cleaning every 1800 h. Default false selects separate ML models trained on no-cleaning targets. `predicted_U` is diagnostic only when `usable_for_decision=false`; the dashboard suppresses the point estimate. OOD removes probabilistic intervals.
+- Forecast uncertainty: `interval_95` is a nominal synthetic reference-domain interval; `shift_empirical_interval` is calibrated on separate synthetic shift campaigns in the no-cleaning mode; `scenario_envelope` is a nonprobabilistic physical sensitivity range for k=0.0002–0.0025 h⁻¹ and uncertainty in initial U; `screening_envelope` combines the latter two. None guarantees real coverage. Temporal dependence and small samples preclude distribution-free coverage claims.
+- `POST /v1/integrated-maintenance`: history rows plus optional `energy_usd_kWh`, `maintenance_usd`, `minimum_U`. Compares a single cleaning at daily candidate times or deferral over a common 14-day horizon, using the conservative lower bound of the no-cleaning hybrid forecast and a physical post-cleaning model. Uses 90% removal, 8 h outage, current operating conditions and assumed maximum kinetic rate. Rejects a recommendation on current quality warnings, alarms, OOD, clipped predictions, unavailable forecasts or absence of feasible candidate. `nominal` is an independent steady-cycle reference, not an instruction. Human approval required. Does not optimize personnel, production, variable tariffs, or multiple cleanings.
 
-## Validation baseline
-The local RC3 package reported 64 passing tests and six trained models. Synthetic stress testing is not real-plant validation. Docker, browser interactions, dependency audit and public deployment require remote verification.
+## Reproduction of models and audit
+From root, run in this order (the original model bundle is included; never load untrusted joblib):
+```sh
+python scripts/train.py data
+python scripts/train_no_clean.py
+python scripts/calibrate.py
+python scripts/stress.py --seed 13300 --output audit/shift_calibration
+python scripts/calibrate_shift.py
+python scripts/stress.py --seed 15300 --output audit
+python -m pytest -q
+```
+Train and validation are chronological. Fixed Ridge alpha=100 for the three added no-cleaning models. Original three scheduled models use the original validation-selected alpha. Forecast reference widths derive from validation residuals; the original validation set also participated in scheduled model selection, so the interval is nominal rather than a strict conformal guarantee. OOD marginal thresholds derive from training/validation; a kinetic rule was added after exploratory campaigns. Final seed 15300 is separate from exploratory seeds 7300, 9300, 11300 and shift calibration seed 13300. A seed generates six 1200-hour campaigns. The no-cleaning forecast is only scored when no cleaning actually occurs in its target window; future cleaning is used solely in retrospective scoring, not as a predictor. Faults and true U are simulation labels, never features. See `AUDIT_RC3.md` for failures and limitations. Original six notebooks are bundled.
 
-## Architecture
-Python, FastAPI, Pydantic, scikit-learn, Joblib, HTML/CSS/JavaScript, pytest, Docker and GitHub Actions.
+## Docker and release gate
+```sh
+docker build -t thermal-ai-02:rc3 .
+docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8000:8000 thermal-ai-02:rc3
+```
+The container is configured for nonroot operation, health check, runtime-only dependencies and bounded concurrency. Docker is not installed in the audit environment; this image has not been built or run there. CI has separate Python/browser, Docker and dependency-vulnerability jobs. Browser script: install playwright and Chromium, start uvicorn on port 8000, then `python scripts/browser_smoke.py`. Set `CHROMIUM_PATH` only if using a locally installed Chromium. The audit browser could not navigate to the local server due to an administrator policy. CI has not run remotely; no matching accessible GitHub repo was found. There is no verified public demo URL.
 
-## Release gates
-Import the audited RC3 source and artifacts, reproduce local tests in CI, verify Docker and browser smoke tests, audit dependencies, and deploy a public demo. Do not tag a stable release until these gates have been reviewed.
-
-**Not a process-control or safety instrumented system.**
+## Public deployment prerequisites
+Choose license and repo visibility before publishing; no new license was assumed. Run the CI jobs and resolve findings, perform browser interactions and an independent security review, then deploy the same Docker image to a managed HTTPS container host. Configure authentication and authorization, reverse-proxy rate limiting/request timeouts, monitoring, model provenance, dependency/image scanning and a privacy policy before accepting any customer data. For a public research demo use only synthetic data and enforce resource limits. This prototype has no authentication, persistence or multi-tenant isolation. Basic security middleware bounds write bodies to 2 MB, enforces JSON and same-origin browser writes, sets headers, and sanitizes validation errors; it is not a full production security system. No dependency vulnerability scan was actually completed locally.
+## GitHub import status
+The repository is undergoing an incomplete archive import. The original local RC3 results are not GitHub Actions results. Until the trained model bundle, original data, all demo fixtures and dashboard assets are present and the remote checks succeed, the repository is not a complete runnable release.
