@@ -21,7 +21,7 @@ jobs:
       DEMO_URL: https://foreronicolas2020-cyber.github.io/thermal-ai-02-industrial-digital-twin/
       EXPECTED_REVISION: ${{ github.event.workflow_run.head_sha || inputs.revision }}
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Verify exact deployed revision and asset hashes
