@@ -90,3 +90,18 @@ $('diagnosticBenchmark').onclick=()=>{clearDiagnostics();try{
  const output=ThermalDiagnostics.benchmark();state.diagnostics={source:'four deterministic synthetic smoke scenarios',output};
  $('diagnosticsOut').innerHTML=table(['Escenario','Alerta esperada','Primera alerta (h)','Retardo desde inicio evaluable (h)','Alertas previas'],output.map(r=>[r.name,diagnosticNames[r.expected]||'Ninguna',r.first_index??'—',r.delay_h??'—',r.pre_event_alerts]))+'<p>Cuatro casos sintéticos deterministas; no constituyen estimaciones de sensibilidad o especificidad industrial.</p>';
  }catch(e){$('diagnosticsError').textContent=e.message}};
+
+function clearDrift(){delete state.drift;$('driftError').textContent='';invalidate('drift','driftOut')}
+$('historyFile').addEventListener('change',clearDrift);
+$('historyScheduled').addEventListener('change',clearDrift);
+$('historyForm').addEventListener('submit',clearDrift);
+$('historyExample').addEventListener('click',clearDrift);
+$('driftForm').addEventListener('input',clearDrift);
+$('driftForm').onsubmit=e=>{e.preventDefault();clearDrift();try{
+ if(!state.history)throw Error('Analiza primero un historial CSV.');
+ const n=values('driftForm').window;
+ if(!Number.isInteger(n)||n<30||n>2160)throw Error('Ventana inválida.');
+ const records=state.history.monitorRows.slice(-n),output=ThermalDrift.monitor(window.THERMAL_DRIFT_REFERENCE,records);
+ state.drift={requested_window:n,output};
+ $('driftOut').innerHTML=cards([['Registros válidos',output.n,''],['Variables revisadas',output.results.length,''],['PSI elevado',output.results.filter(r=>r.status==='review').length,''],['Excluidos por calidad',state.history.n_rows-state.history.monitorRows.length,'']])+table(['Variable','PSI','Fuera de rango (%)','Estado'],output.results.map(r=>[r.feature,fmt(r.psi,4),fmt(100*r.reference_outside_fraction),r.status==='review'?'Revisar':r.status==='watch'?'Seguimiento':'Reducido']))+'<p>Comparación descriptiva; ciclos, autocorrelación y calidad pueden afectar la interpretación.</p>';
+ }catch(e){$('driftError').textContent=e.message;$('driftOut').textContent=''}};
