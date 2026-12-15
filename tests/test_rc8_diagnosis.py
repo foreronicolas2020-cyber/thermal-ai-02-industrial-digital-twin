@@ -10,7 +10,7 @@ def test_reproducible():
 def test_disjoint():
     assert len(set().union(*map(set,SPLITS.values())))==sum(map(len,SPLITS.values()))
 def test_perfect_metrics():
-    y=np.tile([[0,1],[1,0]],(7,1)).ravel()[:14].reshape(2,7).astype(bool)
+    y=np.stack([np.arange(7)%2==0,np.arange(7)%2==1])
     x=metrics(y,y.astype(float),.5)
     assert x["macro_f1"]==x["exact_match"]==1
 def test_thresholds():
@@ -21,3 +21,10 @@ def test_abstention():
     y=np.array([[True,False]])
     x=abstention(y,np.array([[.9,.5]]),.1)
     assert x["label_acceptance"]==.5 and x["complete_case_acceptance"]==0
+
+
+def test_absent_positive_labels():
+    y=np.zeros((2,7),dtype=bool)
+    x=metrics(y,y.astype(float),.5)
+    assert x["macro_f1"]==0 and x["exact_match"]==1
+    assert all(v["support"]==0 and v["average_precision"] is None for v in x["labels"])
