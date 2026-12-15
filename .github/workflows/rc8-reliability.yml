@@ -21,8 +21,11 @@ jobs:
       - run: python scripts/train.py data
       - run: python scripts/train_no_clean.py
       - run: python scripts/rc8_reliability.py
+      - run: python scripts/rc8_scientific_assurance.py
       - uses: actions/upload-artifact@v4
         with:
           name: rc8-reliability-results
-          path: rc8-results/reliability.json
+          path: |
+            rc8-results/reliability.json
+            rc8-results/scientific-assurance.json
           if-no-files-found: error
