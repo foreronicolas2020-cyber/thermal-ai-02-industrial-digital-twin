@@ -1,0 +1,3 @@
+# RC8 instrumentation (experimental)
+Synthetic observation model: y_j(t)=x_j(t)+epsilon_j(t)+I_j(b_j+d_j t).
+Independent Gaussian noise; temperature units deg C, flow kg/s, drift in channel units per hour. Fault flags may coexist and denote injected conditions, not inferred diagnoses. Time is elapsed since onset. No plant calibration, correlated noise, random-walk drift, or process-side fault dynamics are claimed. Invalid measured flows remain visible and are flagged. The truth array is separate from observations to support later benchmark design; labels must never be used as predictor inputs.
