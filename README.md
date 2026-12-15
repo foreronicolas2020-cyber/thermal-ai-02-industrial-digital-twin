@@ -1,4 +1,4 @@
-# Thermal AI 02 — Industrial Digital Twin (v1.0.0-rc3)
+# Thermal AI 02 — Industrial Digital Twin (RC7.2 research candidate)
 
 Research prototype for one nominal water-water countercurrent heat exchanger (80 m², clean U=650 W/m²K). All datasets and costs are synthetic. Not a safety system or autonomous controller. This is a release candidate, not a production-certified release.
 
@@ -41,15 +41,15 @@ Train and validation are chronological. Fixed Ridge alpha=100 for the three adde
 
 ## Docker and release gate
 ```sh
-docker build -t thermal-ai-02:rc3 .
-docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8000:8000 thermal-ai-02:rc3
+docker build -t thermal-ai-02:rc7.2 .
+docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8000:8000 thermal-ai-02:rc7.2
 ```
 The container is configured for nonroot operation, health check, runtime-only dependencies and bounded concurrency. Docker build and runtime smoke checks passed in remote CI at commit 1c03852. CI has separate Python/browser, Docker and dependency-vulnerability jobs. Browser script: install playwright and Chromium, start uvicorn on port 8000, then `python scripts/browser_smoke.py`. Set `CHROMIUM_PATH` only if using a locally installed Chromium. The audit browser could not navigate to the local server due to an administrator policy. Remote CI passed at commit 1c03852 (64 Python tests, browser smoke test, Docker and dependency audit). The static RC4 demo was successfully deployed via GitHub Pages in run 49398541833, attempt 2.
 
 ## Public deployment prerequisites
 Choose license and repo visibility before publishing; no new license was assumed. Run the CI jobs and resolve findings, perform browser interactions and an independent security review, then deploy the same Docker image to a managed HTTPS container host. Configure authentication and authorization, reverse-proxy rate limiting/request timeouts, monitoring, model provenance, dependency/image scanning and a privacy policy before accepting any customer data. For a public research demo use only synthetic data and enforce resource limits. This prototype has no authentication, persistence or multi-tenant isolation. Basic security middleware bounds write bodies to 2 MB, enforces JSON and same-origin browser writes, sets headers, and sanitizes validation errors; it is not a full production security system. Remote pip-audit reported no known vulnerabilities at commit 1c03852; this is not a comprehensive security review.
 
-## RC4 browser engineering toolkit (development)
+## Browser engineering toolkit — RC7.2
 The static site runs the nominal six StandardScaler/Ridge pipelines using exported coefficients, with the original physical projection and OOD screening. Supply all 46 causal features. Editing sensor fields alone does not create a valid ML history. The integrated maintenance examples remain precomputed. The independent design calculator supports configurable countercurrent thermal calculations and equivalent circular-pipe Darcy-Weisbach losses; it is not a shell-side rating or pump-selection tool. ML is restricted to the nominal 80 m² reference asset. Changed form results are invalidated until recalculated.
 
 Build after the local reconstruction commands:
@@ -64,7 +64,7 @@ python -m playwright install chromium firefox webkit
 python scripts/public_demo_smoke.py
 python scripts/rc4_browser_audit.py
 ```
-The RC4 workflow is configured for numerical parity, three browsers, three viewport widths, and downloadable synthetic assets. RC4 build passed 64 Python tests, numerical parity and Chromium/Firefox/WebKit at three viewport widths. See [Actions](https://github.com/foreronicolas2020-cyber/thermal-ai-02-industrial-digital-twin/actions). Historical approved RC3 run: [49395012536](https://github.com/foreronicolas2020-cyber/thermal-ai-02-industrial-digital-twin/actions/runs/49395012536). Public demo: https://foreronicolas2020-cyber.github.io/thermal-ai-02-industrial-digital-twin/ . GitHub deployment succeeded; independent external HTTP access has not yet been verified. The current source remains RC3 backend with RC4 demo development; no final version tag is implied.
+The RC4 workflow is configured for numerical parity, three browsers, three viewport widths, and downloadable synthetic assets. RC4 build passed 64 Python tests, numerical parity and Chromium/Firefox/WebKit at three viewport widths. See [Actions](https://github.com/foreronicolas2020-cyber/thermal-ai-02-industrial-digital-twin/actions). Historical approved RC3 run: [49395012536](https://github.com/foreronicolas2020-cyber/thermal-ai-02-industrial-digital-twin/actions/runs/49395012536). Public demo: https://foreronicolas2020-cyber.github.io/thermal-ai-02-industrial-digital-twin/ . RC7.2 deployment and browser build tests succeeded at b270cbb; the independent live check of the revised build is a separate release gate. The backend retains the /v1 API contract. RC4 remains the historical published prerelease.
 
 ## Industrial validation and licensing
 All current evidence is synthetic. See [industrial validation protocol](docs/INDUSTRIAL_VALIDATION.md) and [commercial and licensing proposal](docs/COMMERCIAL_STRATEGY.md). No new license grant is implied by these documents.
@@ -74,3 +74,18 @@ All current evidence is synthetic. See [industrial validation protocol](docs/IND
 - [Browser demo ZIP](https://github.com/foreronicolas2020-cyber/thermal-ai-02-industrial-digital-twin/actions/runs/49398541833/artifacts/16811958824)
 - [Reconstructed synthetic assets ZIP](https://github.com/foreronicolas2020-cyber/thermal-ai-02-industrial-digital-twin/actions/runs/49398541833/artifacts/16812392401)
 Artifacts expire according to GitHub retention policy. No industrial validation or new license grant is implied.
+
+## RC5–RC7.2 engineering capabilities
+- Local CSV historian: up to 2160 hourly measurements, known cleaning reset, 46 causal features and six portable Ridge pipelines. No uploads to the static site's server.
+- Independent inverse countercurrent design, equivalent-pipe hydraulics, stationary cleaning-cycle Pareto optimization and deterministic disturbance simulator. These are nominal engineering calculations, not equipment certification.
+- Statistical diagnostics: balance CUSUM, flow change, apparent fouling kinetics; screening hypotheses, not causal fault identification.
+- Drift monitor: training-only ten-variable PSI reference, quality-filtered history, heuristic thresholds; distribution shift is not measured prediction error.
+- Exported JSON includes build revision and model/reference SHA-256 identifiers; changed inputs invalidate dependent results.
+- ML benchmark: run `python scripts/benchmark_models.py` after rebuilding assets. Ridge won all six validation comparisons; Random Forest and histogram gradient boosting remain experimental. Isolation Forest sensitivity probes do not support promotion as a primary detector.
+- [RC7.2 validation and benchmark results](docs/RC72_VALIDATION.md)
+- [Verified RC7.2 browser build](https://github.com/foreronicolas2020-cyber/thermal-ai-02-industrial-digital-twin/actions/runs/49425666679)
+- [Verified benchmark](https://github.com/foreronicolas2020-cyber/thermal-ai-02-industrial-digital-twin/actions/runs/49425530675)
+- [RC7.2 browser ZIP](https://github.com/foreronicolas2020-cyber/thermal-ai-02-industrial-digital-twin/actions/runs/49425666679/artifacts/16827470763)
+- [RC7.2 reconstructed assets](https://github.com/foreronicolas2020-cyber/thermal-ai-02-industrial-digital-twin/actions/runs/49425666679/artifacts/16827560775)
+
+The above runs precede the application version correction; check the latest CI and independent live verification before claiming a new release. No new license or industrial validation is implied.
