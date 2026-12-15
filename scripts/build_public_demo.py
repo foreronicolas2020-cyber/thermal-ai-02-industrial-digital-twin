@@ -85,6 +85,23 @@ try:
     revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
 except (OSError,subprocess.CalledProcessError):
     revision='unavailable'
-manifest={'version':'1.0.0-rc5-development','revision':revision,'asset':'HX-001 nominal synthetic water-water exchanger','model_sha256':sha(OUT/'portable-model.js'),'schema_sha256':sha(ROOT/'models/schema.json'),'assurance_sha256':sha(ROOT/'models/assurance.json'),'historian_sha256':sha(ROOT/'data/thermal_ai_02_historian.csv')}
+manifest={'version':'1.0.0-rc7.2-development','revision':revision,'asset':'HX-001 nominal synthetic water-water exchanger','model_sha256':sha(OUT/'portable-model.js'),'schema_sha256':sha(ROOT/'models/schema.json'),'assurance_sha256':sha(ROOT/'models/assurance.json'),'historian_sha256':sha(ROOT/'data/thermal_ai_02_historian.csv')}
 (OUT/'provenance.js').write_text('window.THERMAL_PROVENANCE = '+json.dumps(manifest)+';\n',encoding='utf-8')
 (OUT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
+
+# Training-only drift reference on causal operational and thermal state variables.
+import numpy as np
+training=pd.read_csv(ROOT/'data/thermal_ai_02_temporal_features.csv')
+training=training[training.split=='train']
+drift_cols=FEATURES[:6]+['U_ewm','Rf_ewm','balance_z','Q_loss_est_kW']
+ref={'n':len(training),'features':[],'source':'synthetic training partition only'}
+for name in drift_cols:
+    v=training[name].dropna().to_numpy()
+    assert len(v)>0 and np.isfinite(v).all()
+    edges=np.unique(np.quantile(v,np.arange(.1,1,.1)))
+    counts=np.bincount(np.searchsorted(edges,v,side='right'),minlength=len(edges)+1)
+    ref['features'].append(dict(name=name,edges=edges.tolist(),counts=counts.tolist(),n=len(v),min=float(v.min()),max=float(v.max())))
+(OUT/'drift-reference.js').write_text('window.THERMAL_DRIFT_REFERENCE = '+json.dumps(ref,allow_nan=False)+';\n')
+manifest['drift_reference_sha256']=sha(OUT/'drift-reference.js')
+(OUT/'provenance.js').write_text('window.THERMAL_PROVENANCE = '+json.dumps(manifest)+';\n')
+(OUT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
