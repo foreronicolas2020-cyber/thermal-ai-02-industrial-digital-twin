@@ -1,0 +1,45 @@
+name: advanced-ml-benchmark
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/benchmark_models.py', '.github/workflows/benchmark.yml', 'notebooks/**', 'requirements*.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python scripts/rebuild_assets.py
+      - run: python scripts/benchmark_models.py
+      - name: Validate benchmark contract
+        run: |
+          python - <<'PY'
+          import json, math
+          from pathlib import Path
+          d=json.loads(Path('benchmark-results/benchmark.json').read_text())
+          assert len(d['results'])==6
+          for r in d['results']:
+              assert len(r['models'])==5
+              assert r['validation_winner']==min(r['models'],key=lambda m:m['validation']['rmse'])['model']
+              for m in r['models']:
+                  for split in ('validation','test'):
+                      assert math.isfinite(m[split]['rmse']) and m[split]['rmse']>=0
+          assert len(d['isolation_forest']['probes'])==3
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc71-ml-benchmark
+          path: benchmark-results/
+          if-no-files-found: error
+      - run: cat benchmark-results/BENCHMARK.md >> "$GITHUB_STEP_SUMMARY"
