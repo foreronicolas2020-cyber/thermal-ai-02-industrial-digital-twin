@@ -10,7 +10,7 @@ def numeric(v):
     if isinstance(v,bool) or not isinstance(v,(int,float)): raise ValueError("Expected JSON number")
     return v
 Number=Annotated[FiniteFloat, BeforeValidator(numeric)]
-app=FastAPI(title='Thermal AI 02',version='1.0.0rc3')
+app=FastAPI(title='Thermal AI 02',version='1.0.0rc7.2')
 @app.exception_handler(RequestValidationError)
 async def validation_error(request:Request, exc:RequestValidationError):
     # Do not echo arbitrary input or non-finite values into JSON error responses.
