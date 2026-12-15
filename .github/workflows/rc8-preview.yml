@@ -1,0 +1,45 @@
+name: RC8 public demo preview
+on:
+  push:
+    branches: [rc8-industrial-monte-carlo]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python scripts/rebuild_assets.py
+      - run: python scripts/train.py data
+      - run: python scripts/train_no_clean.py
+      - run: python -m pytest -q
+      - run: python scripts/build_public_demo.py
+      - run: for file in public-demo/*.js; do node --check "$file" || exit 1; done
+      - run: python -m pip install playwright && python -m playwright install --with-deps chromium firefox webkit
+      - name: Validate public demo
+        run: |
+          python -m http.server 8080 --bind 127.0.0.1 --directory public-demo &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/ >/dev/null && break; sleep 1; done
+          python scripts/public_demo_smoke.py
+          python scripts/rc4_browser_audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thermal-ai-02-browser-demo
+          path: public-demo/
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thermal-ai-02-reconstructed-assets
+          path: |
+            data/
+            models/
+            examples/
+          if-no-files-found: error

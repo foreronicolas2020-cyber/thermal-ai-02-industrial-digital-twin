@@ -17,7 +17,7 @@ def exchanger(u, mh=8., mc=10., hi=90., ci=25., area=80., cp=4180.):
     cr=cmin/cmax
     ntu=u*area/cmin
     z=-np.expm1(-ntu*(1-cr))
-    eps=np.divide(z,1-cr+cr*z,out=ntu/(1+ntu),where=abs(1-cr)>1e-8)
+    eps=np.divide(z,1-cr+cr*z,out=np.array(ntu/(1+ntu), dtype=float, copy=True),where=abs(1-cr)>1e-8)
     q=eps*cmin*(hi-ci)
     return {"U":u,"Q_kW":q/1000,"hot_out_C":hi-q/ch,"cold_out_C":ci+q/cc,"effectiveness":eps}
 

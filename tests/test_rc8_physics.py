@@ -46,3 +46,21 @@ def test_summary():
     s=summary([1,2,3])
     assert s["mean"]==2 and s["p05"]<=s["p50"]<=s["p95"]
     assert s["mean_se"]==pytest.approx(1/np.sqrt(3))
+
+@pytest.mark.parametrize("u,mh,mc", [(650.,8.,10.), (np.array([550.,650.,750.]),8.,10.), (650.,np.array([8.,10.,12.]),10.), (np.array([[550.],[650.]]),np.array([8.,10.,12.]),10.)])
+def test_broadcast_parity(u,mh,mc):
+    result=exchanger(u,mh,mc)
+    ub,hb,cb=np.broadcast_arrays(u,mh,mc)
+    expected=np.array([duty(1/float(v)-1/650,float(h),float(c)) for v,h,c in zip(ub.flat,hb.flat,cb.flat)]).reshape(ub.shape)
+    np.testing.assert_allclose(result["Q_kW"],expected,rtol=1e-10)
+    assert np.shape(result["effectiveness"])==ub.shape
+    np.testing.assert_allclose(hb*4180*(90-result["hot_out_C"]),cb*4180*(result["cold_out_C"]-25),rtol=1e-12)
+
+def test_near_equal_capacity():
+    result=exchanger(650.,mh=np.array([8.,8.+1e-10,8.001]),mc=8.)
+    assert np.all(np.isfinite(result["effectiveness"]))
+    assert result["effectiveness"][0]==pytest.approx(result["effectiveness"][1],rel=1e-9)
+
+def test_invalid_mixed_input():
+    with pytest.raises(ValueError):
+        exchanger(650.,mh=np.array([8.,0.]))
