@@ -22,7 +22,7 @@ function parse(text){
 }
 function calculate(rows,model,scheduled=false){
  if(!Array.isArray(rows)||rows.length<1||rows.length>MAX||rows[0].cleaning_event!==true)throw Error('El historial debe comenzar con una limpieza conocida.');
- const series=[],cycle=[];let prevTime=null,ewm=null;
+ const series=[],cycle=[],monitorRows=[];let prevTime=null,ewm=null;
  const estimate=a=>root.ThermalParity.estimate(Object.fromEntries(['mh','mc','hi','ci','ho','co'].map((k,i)=>[k,a[i]])));
  for(let i=0;i<rows.length;i++){
   const row=rows[i],t=Date.parse(row.timestamp),a=cols.map(k=>row[k]);
@@ -36,7 +36,7 @@ function calculate(rows,model,scheduled=false){
   }
   const std=.15*Math.hypot(...jac);ewm=ewm===null?s.U:2/13*s.U+11/13*ewm;
   const f={...Object.fromEntries(cols.map((k,j)=>[k,a[j]])),U_ewm:ewm,Rf_ewm:1/ewm-1/650,U_est_W_m2K_std:std,Q_loss_est_kW:s.Q_loss_kW,balance_z:s.balance_z,age_h:cycle.length,health_ewm_pct:100*ewm/650};
-  cycle.push(f);series.push({timestamp:new Date(t).toISOString(),U:ewm,balance_z:s.balance_z,quality_warning:s.quality_warning,cleaning_event:row.cleaning_event});
+  cycle.push(f);if(!s.quality_warning)monitorRows.push({...f});series.push({timestamp:new Date(t).toISOString(),U:ewm,balance_z:s.balance_z,quality_warning:s.quality_warning,cleaning_event:row.cleaning_event});
  }
  const last=cycle.at(-1),age=last.age_h,s=estimate(cols.map(k=>last[k])),warnings=[],recent=series.slice(-73),bad=recent.filter(r=>Math.abs(r.balance_z)>3).length;
  if(s.quality_warning)warnings.push('Medición actual o referencia limpia requiere revisión.');
@@ -51,7 +51,7 @@ function calculate(rows,model,scheduled=false){
  }
  if(!s.quality_warning&&bad/recent.length<=.05&&(!scheduled||age<1800))try{forecast=root.ThermalInference.predict(features,scheduled,model)}catch(e){warnings.push(e.message)}
  }
- return {age_h:age,sensor:s,U_ewm:last.U_ewm,U_nominal_95_interval:[s.U-1.96*last.U_est_W_m2K_std,s.U+1.96*last.U_est_W_m2K_std],features,forecast,warnings,history:series.slice(-720),n_rows:rows.length,scheduled};
+ return {age_h:age,sensor:s,U_ewm:last.U_ewm,U_nominal_95_interval:[s.U-1.96*last.U_est_W_m2K_std,s.U+1.96*last.U_est_W_m2K_std],features,forecast,warnings,history:series.slice(-720),n_rows:rows.length,monitorRows,scheduled};
 }
 root.ThermalHistory={parse,calculate,header};
 })(typeof window==='undefined'?globalThis:window);
