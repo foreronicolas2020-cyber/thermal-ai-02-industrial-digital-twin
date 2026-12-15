@@ -35,4 +35,4 @@ def test_clean_reference_roundoff():
     assert not r['quality_warning']
 
 def test_version():
-    assert c.get('/health').json()['version']=='1.0.0rc3'
+    assert c.get('/health').json()['version']=='1.0.0rc7.2'
