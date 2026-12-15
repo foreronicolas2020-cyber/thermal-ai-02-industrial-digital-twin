@@ -45,9 +45,19 @@ with sync_playwright() as p:
                     page.locator('#historyExample').click()
                     expect(page.locator('#historyOut')).to_contain_text('201')
                     expect(page.locator('#historyPlot polyline')).to_have_count(1)
+                    # RC7.2 independent analytical PSI and UI dependency invalidation
+                    drift=page.evaluate("""()=>{const ref={n:100,features:[{name:'x',edges:[0],counts:[50,50],n:100,min:-1,max:1}]};return [ThermalDrift.monitor(ref,Array.from({length:100},(_,i)=>({x:i<50?-1:1}))),ThermalDrift.monitor(ref,Array.from({length:100},()=>({x:2})))]}""")
+                    compare(drift[0]['results'][0]['psi'],0)
+                    p=.5; q=.5/101
+                    compare(drift[1]['results'][0]['psi'],(q-p)*math.log(q/p)+(1-q-p)*math.log((1-q)/p))
+                    compare(drift[1]['results'][0]['reference_outside_fraction'],1)
+                    assert drift[1]['results'][0]['status']=='review'
+                    page.locator('#driftForm button').click()
+                    expect(page.locator('#driftOut tbody tr')).to_have_count(10)
                     page.locator('#historyFile').set_input_files({'name':'bad.csv','mimeType':'text/csv','buffer':b'timestamp,wrong\\n2025-01-01,1'})
                     page.locator('#historyForm button[type=submit], #historyForm button:not([type])').click()
                     expect(page.locator('#historyError')).not_to_be_empty()
+                    expect(page.locator('#driftOut')).to_contain_text('Recalcula')
                     # RC6 inverse-design roundtrip and thermodynamic rejection.
                     inv=page.evaluate("()=>ThermalDecision.inverse({mh:8,mc:10,cpH:4180,cpC:4180,hi:90,ci:25,u:500,target:55})")
                     compare(inv['Q_kW'],10*4180*30/1000)
@@ -105,7 +115,7 @@ with sync_playwright() as p:
                     with page.expect_download() as d: page.locator('#export').click()
                     report=json.loads(Path(d.value.path()).read_text())
                     assert 'sensor' not in report and 'design' not in report and 'history' not in report and 'inverse' not in report
-                    assert 'pareto' in report and 'simulator' in report
+                    assert 'pareto' in report and 'simulator' in report and 'drift' not in report
                     assert len(report['provenance']['model_sha256'])==64
                     page.locator('#reset').click()
                     page.locator('details summary').click()
