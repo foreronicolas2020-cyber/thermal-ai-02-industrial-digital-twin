@@ -1,0 +1,28 @@
+name: RC8 predictive robustness
+on:
+  push:
+    branches: [rc8-industrial-monte-carlo]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python scripts/rebuild_assets.py
+      - run: python scripts/train.py data
+      - run: python scripts/train_no_clean.py
+      - run: python scripts/rc8_robustness.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rc8-robustness-results
+          path: rc8-results/robustness.json
+          if-no-files-found: error

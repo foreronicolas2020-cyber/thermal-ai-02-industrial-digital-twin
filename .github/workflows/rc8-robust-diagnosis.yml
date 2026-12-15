@@ -1,0 +1,35 @@
+name: RC8 robust diagnosis confirmation
+on:
+  push:
+    branches: [rc8-industrial-monte-carlo]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  robust-diagnosis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -p test_rc8_robust_diagnosis.py -v
+      - run: python scripts/rc8_robust_diagnosis.py
+      - run: python -m pip install playwright && python -m playwright install --with-deps chromium
+      - run: python scripts/rc8_robust_report_smoke.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rc8-robust-diagnosis-results
+          path: |
+            rc8-results/robust-diagnosis.json
+            rc8-results/sensor-layouts.json
+            rc8-results/robust-diagnosis.html
+          if-no-files-found: error
